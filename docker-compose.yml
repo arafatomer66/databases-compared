@@ -1,0 +1,96 @@
+##
+# databases-compared — one command spins up all five engines with seed data.
+#
+#   docker compose up -d          # start everything
+#   make seed                     # load the same dataset into each engine
+#   make mysql | pg | mongo | redis | cassandra   # open a shell into one
+#   docker compose down -v        # tear down + delete volumes
+#
+# Every engine holds the SAME toy e-commerce dataset (users, products, orders)
+# so you can run the identical business question five different ways.
+##
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: dbc-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: shop
+    ports:
+      - "3306:3306"
+    # Files in /docker-entrypoint-initdb.d run automatically on first boot.
+    volumes:
+      - ./seed/mysql:/docker-entrypoint-initdb.d:ro
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  postgres:
+    image: postgres:16
+    container_name: dbc-postgres
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: shop
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./seed/postgres:/docker-entrypoint-initdb.d:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d shop"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mongo:
+    image: mongo:7
+    container_name: dbc-mongo
+    ports:
+      - "27017:27017"
+    # Mongo runs *.js and *.sh from initdb.d on first boot (empty data dir only).
+    volumes:
+      - ./seed/mongo:/docker-entrypoint-initdb.d:ro
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7
+    container_name: dbc-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  cassandra:
+    image: cassandra:5
+    container_name: dbc-cassandra
+    ports:
+      - "9042:9042"
+    volumes:
+      - cassandra-data:/var/lib/cassandra
+    # Cassandra has no initdb hook — `make seed` loads the CQL after it's healthy.
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'describe keyspaces' || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+volumes:
+  mysql-data:
+  postgres-data:
+  mongo-data:
+  redis-data:
+  cassandra-data:

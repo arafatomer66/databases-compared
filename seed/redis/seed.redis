@@ -1,0 +1,44 @@
+# Redis 7 seed — key-value + data-structure model.
+# Loaded with:  redis-cli < seed/redis/seed.redis
+#
+# Redis has no tables and no query language. You design KEYS around the exact
+# access pattern you need, and pick a DATA STRUCTURE per key: hash, set, sorted
+# set, list, string. There are no joins — you denormalize aggressively.
+
+# --- Users as hashes: user:{id} -> field/value map ------------------------
+HSET user:1 name "Ayesha Rahman" email "ayesha@example.com" city "Dhaka"
+HSET user:2 name "Karim Hossain" email "karim@example.com"  city "Chittagong"
+HSET user:3 name "Nadia Islam"   email "nadia@example.com"  city "Sylhet"
+
+# Secondary lookup by email — you must maintain this index yourself.
+SET email-to-user:ayesha@example.com 1
+SET email-to-user:karim@example.com  2
+SET email-to-user:nadia@example.com  3
+
+# User tags as a set.
+SADD user:1:tags vip early-adopter
+SADD user:2:tags wholesale
+
+# --- Products as hashes ---------------------------------------------------
+HSET product:101 name "Mechanical Keyboard" category Electronics price 4500 stock 12
+HSET product:102 name "USB-C Cable"         category Electronics price 350  stock 200
+HSET product:103 name "Notebook"            category Stationery  price 120  stock 500
+HSET product:104 name "Coffee Mug"          category Kitchen     price 450  stock 80
+
+# --- Orders: hash for the header, a per-order set listing product ids -------
+HSET order:1001 user 1 status shipped   createdAt 2026-06-01
+HSET order:1002 user 1 status delivered createdAt 2026-06-15
+HSET order:1003 user 2 status pending   createdAt 2026-06-20
+
+# Line items encoded as a hash of productId -> quantity.
+HSET order:1001:items 101 1 102 2
+HSET order:1002:items 103 3
+HSET order:1003:items 104 1 102 1
+
+# "Orders for a user, newest first" — a sorted set scored by date (YYYYMMDD).
+ZADD user:1:orders 20260601 1001 20260615 1002
+ZADD user:2:orders 20260620 1003
+
+# A real-time leaderboard: units sold per product (score = units, from the orders above).
+# 101:1  102:3 (2+1)  103:3  104:1
+ZADD product-sales 1 101 3 102 3 103 1 104
